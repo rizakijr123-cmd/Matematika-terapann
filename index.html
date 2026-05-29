@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ElecMath.id — Analisis Konsumsi Listrik</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<!-- Pyodide: Python runtime di browser, berjalan otomatis di latar belakang -->
+<script src="https://cdn.jsdelivr.net/pyodide/v0.25.1/full/pyodide.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Plus Jakarta Sans', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
+      },
+      colors: {
+        navy:  { 950:'#020817', 900:'#0a1628', 800:'#0f2040', 700:'#162a52', 600:'#1e3a6e', 500:'#2a52a0' },
+        slate: { 850:'#1a2235' },
+        teal:  { 400:'#2dd4bf', 300:'#5eead4', 200:'#99f6e4' },
+        amber: { 400:'#fbbf24', 300:'#fcd34d' },
+      },
+      boxShadow: {
+        glow: '0 0 24px rgba(45,212,191,0.12)',
+        'glow-amber': '0 0 24px rgba(251,191,36,0.15)',
+      }
+    }
+  }
+}
+</script>
+
+<style>
+  body { background: #020817; color: #e2e8f0; }
+  ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: #0a1628; } ::-webkit-scrollbar-thumb { background: #1e3a6e; border-radius: 3px; }
+  .nav-link { transition: color .2s, border-color .2s; }
+  .nav-link.active { color: #2dd4bf; border-bottom: 2px solid #2dd4bf; }
+  .section-panel { display: none; }
+  .section-panel.active { display: block; }
+  .card { background: linear-gradient(135deg, #0f2040 0%, #0a1628 100%); border: 1px solid rgba(45,212,191,0.1); border-radius: 12px; }
+  .card-amber { background: linear-gradient(135deg, #1a1a0a 0%, #0a0a02 100%); border: 1px solid rgba(251,191,36,0.15); border-radius: 12px; }
+  .formula-box { background: rgba(45,212,191,0.05); border: 1px solid rgba(45,212,191,0.2); border-radius: 8px; padding: 16px 20px; font-family: 'JetBrains Mono', monospace; }
+  .formula-box.amber { background: rgba(251,191,36,0.05); border-color: rgba(251,191,36,0.25); }
+  .step-badge { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(45,212,191,0.15); color: #2dd4bf; font-size: 12px; font-weight: 700; font-family: 'JetBrains Mono', monospace; flex-shrink: 0; }
+  .input-field { background: rgba(10,22,40,0.8); border: 1px solid rgba(45,212,191,0.2); border-radius: 8px; color: #e2e8f0; padding: 10px 14px; width: 100%; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 14px; outline: none; transition: border-color .2s; }
+  .input-field:focus { border-color: rgba(45,212,191,0.6); box-shadow: 0 0 0 3px rgba(45,212,191,0.07); }
+  .btn-teal { background: linear-gradient(135deg, #0d9488, #2dd4bf); color: #020817; font-weight: 700; padding: 11px 24px; border-radius: 8px; font-size: 14px; cursor: pointer; transition: opacity .2s, transform .1s; border: none; font-family: 'Plus Jakarta Sans', sans-serif; }
+  .btn-teal:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn-teal:active { transform: translateY(0); }
+  .btn-outline { background: transparent; border: 1px solid rgba(45,212,191,0.4); color: #2dd4bf; font-weight: 600; padding: 10px 20px; border-radius: 8px; font-size: 13px; cursor: pointer; transition: all .2s; font-family: 'Plus Jakarta Sans', sans-serif; }
+  .btn-outline:hover { background: rgba(45,212,191,0.1); }
+  .device-row { display: grid; grid-template-columns: 1fr 80px 80px 80px 36px; gap: 8px; align-items: center; }
+  .result-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .result-row:last-child { border-bottom: none; }
+  .tag-teal { background: rgba(45,212,191,0.12); color: #2dd4bf; font-size: 11px; padding: 3px 9px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; border: 1px solid rgba(45,212,191,0.2); }
+  .tag-amber { background: rgba(251,191,36,0.12); color: #fbbf24; font-size: 11px; padding: 3px 9px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; border: 1px solid rgba(251,191,36,0.2); }
+  .tag-slate { background: rgba(100,116,139,0.15); color: #94a3b8; font-size: 11px; padding: 3px 9px; border-radius: 4px; font-family: 'JetBrains Mono', monospace; }
+  .metric-card { background: linear-gradient(135deg, rgba(45,212,191,0.08) 0%, rgba(10,22,40,0.9) 100%); border: 1px solid rgba(45,212,191,0.15); border-radius: 10px; padding: 18px 20px; }
+  .metric-card.amber { background: linear-gradient(135deg, rgba(251,191,36,0.08) 0%, rgba(10,22,40,0.9) 100%); border-color: rgba(251,191,36,0.2); }
+  .metric-card.red { background: linear-gradient(135deg, rgba(239,68,68,0.08) 0%, rgba(10,22,40,0.9) 100%); border-color: rgba(239,68,68,0.2); }
+  .section-header { border-bottom: 1px solid rgba(45,212,191,0.1); padding-bottom: 16px; margin-bottom: 28px; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .section-panel.active { animation: fadeIn 0.3s ease; }
+  .chevron { font-size: 12px; transition: transform .25s; }
+  .chevron.open { transform: rotate(180deg); }
+  .accordion-body { overflow: hidden; max-height: 0; transition: max-height .3s ease; }
+  .accordion-body.open { max-height: 800px; }
+  canvas { max-width: 100% !important; }
+  @media (max-width: 640px) { .device-row { grid-template-columns: 1fr 70px 70px 70px 36px; } }
+</style>
+</head>
+<body class="font-sans min-h-screen">
+
+<!-- ═══════════════════════════════════ TOP NAV ═══════════════════════════════════ -->
+<header class="sticky top-0 z-50 border-b border-teal-400/10" style="background: rgba(2,8,23,0.92); backdrop-filter: blur(16px);">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6">
+    <div class="flex items-center justify-between h-14 sm:h-16">
+      <div class="flex items-center gap-3">
+        <div class="w-7 h-7 rounded-md flex items-center justify-center" style="background: linear-gradient(135deg,#0d9488,#2dd4bf)">
+          <span class="text-navy-950 text-sm">⚡</span>
+        </div>
+        <div>
+          <p class="font-bold text-sm tracking-tight text-white leading-none">ElecMath<span class="text-teal-400">.</span>id</p>
+          <p class="font-mono text-xs text-slate-500 leading-none">Matematika Terapan</p>
+        </div>
+      </div>
+
+      <!-- Desktop nav -->
+      <nav class="hidden md:flex items-center gap-1" id="mainNav">
+        <button onclick="switchTab('teori')"    class="nav-link active px-4 py-2 text-xs font-mono uppercase tracking-widest text-slate-400 hover:text-teal-400 border-b-2 border-transparent">Teori</button>
+        <button onclick="switchTab('kalkulator')" class="nav-link px-4 py-2 text-xs font-mono uppercase tracking-widest text-slate-400 hover:text-teal-400 border-b-2 border-transparent">Kalkulator</button>
+        <button onclick="switchTab('grafik')"   class="nav-link px-4 py-2 text-xs font-mono uppercase tracking-widest text-slate-400 hover:text-teal-400 border-b-2 border-transparent">Grafik</button>
+
+      </nav>
+
+      <!-- Mobile nav -->
+      <div class="flex md:hidden gap-1">
+        <button onclick="switchTab('teori')"    class="nav-link active px-2 py-1 text-[10px] font-mono uppercase text-slate-400 hover:text-teal-400 border-b-2 border-transparent">Teori</button>
+        <button onclick="switchTab('kalkulator')" class="nav-link px-2 py-1 text-[10px] font-mono uppercase text-slate-400 hover:text-teal-400 border-b-2 border-transparent">Kalkulasi</button>
+        <button onclick="switchTab('grafik')"   class="nav-link px-2 py-1 text-[10px] font-mono uppercase text-slate-400 hover:text-teal-400 border-b-2 border-transparent">Grafik</button>
+
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════ HERO STRIP ═══════════════════════════════════ -->
+<div class="border-b border-teal-400/10" style="background: linear-gradient(180deg, #0a1628 0%, #020817 100%);">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div>
+        <span class="tag-teal mb-3 inline-block">Proyek Akhir · Matematika Terapan</span>
+        <h1 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white leading-tight">
+          Analisis & Pemodelan Matematika<br class="hidden sm:block"/>
+          <span class="text-teal-400">Analisis Konsumsi Listrik</span>
+        </h1>
+        <p class="mt-2 text-slate-400 text-sm sm:text-base max-w-xl">
+          Dashboard interaktif: rumus, kalkulator step-by-step, grafik fungsi linear, dan analisis optimasi biaya energi.
+        </p>
+      </div>
+      <div class="flex gap-3 flex-wrap">
+        <div class="metric-card text-center min-w-[90px]"><p class="font-mono text-xl font-bold text-teal-400" id="heroKwh">0.00</p><p class="text-xs text-slate-500 mt-0.5">kWh/hari</p></div>
+        <div class="metric-card amber text-center min-w-[90px]"><p class="font-mono text-xl font-bold text-amber-400" id="heroBiaya">Rp 0</p><p class="text-xs text-slate-500 mt-0.5">biaya/hari</p></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════ MAIN CONTENT ═══════════════════════════════════ -->
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+
+<!-- ─────────────────── TAB 1: TEORI & RUMUS ─────────────────── -->
+<div id="tab-teori" class="section-panel active">
+  <div class="section-header">
+    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+      <span class="tag-teal">01</span> Dashboard Teori & Rumus Matematika
+    </h2>
+    <p class="text-slate-400 text-sm mt-1">Fondasi matematis yang digunakan dalam seluruh perhitungan sistem ini.</p>
+  </div>
+
+  <!-- 2-col grid for formula cards -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+
+    <!-- Rumus Energi -->
+    <div class="card p-6">
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <span class="tag-teal mb-2 inline-block">Rumus Dasar</span>
+          <h3 class="font-bold text-white text-base">Perhitungan Energi Listrik</h3>
+        </div>
+        <span class="text-2xl">⚡</span>
+      </div>
+      <div class="formula-box mb-4">
+        <p class="text-teal-300 text-lg font-bold text-center tracking-wide">E (kWh) = (P × t) / 1000</p>
+      </div>
+      <div class="space-y-2">
+        <div class="result-row"><span class="text-xs font-mono text-slate-500">E</span><span class="text-sm text-slate-300">Energi yang dikonsumsi (kilowatt-hour)</span></div>
+        <div class="result-row"><span class="text-xs font-mono text-slate-500">P</span><span class="text-sm text-slate-300">Daya perangkat (Watt)</span></div>
+        <div class="result-row"><span class="text-xs font-mono text-slate-500">t</span><span class="text-sm text-slate-300">Waktu penggunaan (Jam)</span></div>
+        <div class="result-row"><span class="text-xs font-mono text-slate-500">÷1000</span><span class="text-sm text-slate-300">Konversi Watt → Kilowatt</span></div>
+      </div>
+      <div class="mt-4 p-3 rounded-lg" style="background: rgba(45,212,191,0.05)">
+        <p class="text-xs text-slate-400"><span class="text-teal-400 font-semibold">Contoh:</span> AC 900W selama 8 jam = (900 × 8) / 1000 = <span class="text-teal-300 font-mono">7.2 kWh</span></p>
+      </div>
+    </div>
+
+    <!-- Fungsi Biaya Linear -->
+    <div class="card p-6">
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <span class="tag-amber mb-2 inline-block">Fungsi Linear</span>
+          <h3 class="font-bold text-white text-base">Fungsi Biaya Listrik f(x)</h3>
+        </div>
+        <span class="text-2xl">📈</span>
+      </div>
+      <div class="formula-box amber mb-4">
+        <p class="text-amber-300 text-lg font-bold text-center tracking-wide">f(x) = τ · x</p>
+      </div>
+      <div class="space-y-2">
+        <div class="result-row"><span class="text-xs font-mono text-slate-500">f(x)</span><span class="text-sm text-slate-300">Total biaya listrik (Rupiah)</span></div>
+        <div class="result-row"><span class="text-xs font-mono text-slate-500">τ</span><span class="text-sm text-slate-300">Tarif listrik per kWh (Rp/kWh)</span></div>
+        <div class="result-row"><span class="text-xs font-mono text-slate-500">x</span><span class="text-sm text-slate-300">Total konsumsi listrik (kWh)</span></div>
+      </div>
+      <div class="mt-4 p-3 rounded-lg" style="background: rgba(251,191,36,0.05)">
+        <p class="text-xs text-slate-400"><span class="text-amber-400 font-semibold">Ini adalah fungsi linier</span> — setiap tambahan 1 kWh menambah biaya sebesar τ. Tarif PLN R-1 ≈ <span class="text-amber-300 font-mono">Rp 1.444,7/kWh</span></p>
+      </div>
+    </div>
+
+    <!-- Persamaan Regresi -->
+    <div class="card p-6">
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <span class="tag-slate mb-2 inline-block">Regresi</span>
+          <h3 class="font-bold text-white text-base">Model Regresi Linier Berganda</h3>
+        </div>
+        <span class="text-2xl">📐</span>
+      </div>
+      <div class="formula-box mb-4">
+        <p class="text-teal-300 text-base font-bold text-center">E = β₀ + β₁P + β₂G + β₃T + ε</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="p-2 rounded" style="background:rgba(45,212,191,0.05)"><span class="font-mono text-teal-400">β₀ =</span> <span class="text-slate-300">Intersep (konstanta)</span></div>
+        <div class="p-2 rounded" style="background:rgba(45,212,191,0.05)"><span class="font-mono text-teal-400">β₁ =</span> <span class="text-slate-300">Koef. Populasi</span></div>
+        <div class="p-2 rounded" style="background:rgba(45,212,191,0.05)"><span class="font-mono text-teal-400">β₂ =</span> <span class="text-slate-300">Koef. PDB per kapita</span></div>
+        <div class="p-2 rounded" style="background:rgba(45,212,191,0.05)"><span class="font-mono text-teal-400">ε =</span> <span class="text-slate-300">Residual / error</span></div>
+      </div>
+    </div>
+
+    <!-- Pertumbuhan Eksponensial -->
+    <div class="card p-6">
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <span class="tag-slate mb-2 inline-block">Proyeksi</span>
+          <h3 class="font-bold text-white text-base">Model Pertumbuhan Eksponensial</h3>
+        </div>
+        <span class="text-2xl">🔢</span>
+      </div>
+      <div class="formula-box mb-4">
+        <p class="text-teal-300 text-base font-bold text-center">E(t) = E₀ · eʳᵗ</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="p-2 rounded" style="background:rgba(45,212,191,0.05)"><span class="font-mono text-teal-400">E₀ =</span> <span class="text-slate-300">Konsumsi awal (2015)</span></div>
+        <div class="p-2 rounded" style="background:rgba(45,212,191,0.05)"><span class="font-mono text-teal-400">r =</span> <span class="text-slate-300">Laju pertumbuhan 6.3%/tahun</span></div>
+        <div class="p-2 rounded" style="background:rgba(45,212,191,0.05)"><span class="font-mono text-teal-400">t =</span> <span class="text-slate-300">Waktu (tahun dari 2015)</span></div>
+        <div class="p-2 rounded" style="background:rgba(45,212,191,0.05)"><span class="font-mono text-teal-400">e ≈</span> <span class="text-slate-300">2.71828 (bil. Euler)</span></div>
+      </div>
+      <div class="mt-3 flex items-center gap-2">
+        <span class="text-xs text-slate-500">Akurasi model (R²):</span>
+        <div class="flex-1 h-1.5 rounded-full bg-white/5 overflow-hidden">
+          <div class="h-full rounded-full bg-gradient-to-r from-teal-600 to-teal-400" style="width:94%"></div>
+        </div>
+        <span class="font-mono text-xs text-teal-400">0.94</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alur Perhitungan -->
+  <div class="card p-6">
+    <h3 class="font-bold text-white mb-5 flex items-center gap-2">
+      <span class="tag-teal">Alur</span> Pipeline Perhitungan Sistem
+    </h3>
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+      <div class="flex-1 p-4 rounded-lg text-center" style="border: 1px dashed rgba(45,212,191,0.25); background: rgba(45,212,191,0.03)">
+        <p class="text-xs font-mono text-slate-500 mb-1">INPUT</p>
+        <p class="text-sm font-semibold text-white">Daya (W) × Waktu (Jam)</p>
+        <p class="text-xs text-slate-500 mt-1">+ Jumlah Perangkat</p>
+      </div>
+      <div class="text-teal-400 text-xl text-center sm:text-left">→</div>
+      <div class="flex-1 p-4 rounded-lg text-center" style="background:rgba(45,212,191,0.06); border:1px solid rgba(45,212,191,0.2)">
+        <p class="text-xs font-mono text-teal-400 mb-1">PROSES</p>
+        <p class="text-sm font-semibold text-white font-mono">E = (P × t) / 1000</p>
+        <p class="text-xs text-slate-500 mt-1">Per perangkat → sum</p>
+      </div>
+      <div class="text-teal-400 text-xl text-center sm:text-left">→</div>
+      <div class="flex-1 p-4 rounded-lg text-center" style="background:rgba(251,191,36,0.06); border:1px solid rgba(251,191,36,0.2)">
+        <p class="text-xs font-mono text-amber-400 mb-1">BIAYA</p>
+        <p class="text-sm font-semibold text-white font-mono">f(x) = τ · x</p>
+        <p class="text-xs text-slate-500 mt-1">Rp 1.444,7 × kWh</p>
+      </div>
+      <div class="text-teal-400 text-xl text-center sm:text-left">→</div>
+      <div class="flex-1 p-4 rounded-lg text-center" style="border:1px dashed rgba(251,191,36,0.25); background:rgba(251,191,36,0.03)">
+        <p class="text-xs font-mono text-slate-500 mb-1">OUTPUT</p>
+        <p class="text-sm font-semibold text-white">Total Biaya (Rp)</p>
+        <p class="text-xs text-slate-500 mt-1">Harian / Bulanan / Tahunan</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────── TAB 2: KALKULATOR ─────────────────── -->
+<div id="tab-kalkulator" class="section-panel">
+  <div class="section-header">
+    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+      <span class="tag-teal">02</span> Kalkulator Variabel & Fungsi Biaya
+    </h2>
+    <p class="text-slate-400 text-sm mt-1">Masukkan perangkat listrik Anda untuk melihat kalkulasi matematis step-by-step.</p>
+  </div>
+
+  <div class="grid grid-cols-1 xl:grid-cols-5 gap-6">
+    <!-- Input Panel -->
+    <div class="xl:col-span-3 space-y-5">
+
+      <!-- Tarif -->
+      <div class="card p-5">
+        <h4 class="font-semibold text-white text-sm mb-4 flex items-center gap-2">⚙️ Konfigurasi Tarif Listrik</h4>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="text-xs font-mono text-slate-400 block mb-1.5">Tarif (τ) per kWh (Rp)</label>
+            <input id="tarif" type="number" class="input-field" value="1444.7" step="0.1"/>
+          </div>
+          <div>
+            <label class="text-xs font-mono text-slate-400 block mb-1.5">Periode Hitung</label>
+            <select id="periode" class="input-field">
+              <option value="1">Harian (1 hari)</option>
+              <option value="30" selected>Bulanan (30 hari)</option>
+              <option value="365">Tahunan (365 hari)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Device list header -->
+      <div class="card p-5">
+        <div class="flex items-center justify-between mb-4">
+          <h4 class="font-semibold text-white text-sm flex items-center gap-2">🔌 Daftar Perangkat Listrik</h4>
+          <button onclick="addDevice()" class="btn-outline text-xs px-3 py-1.5">+ Tambah</button>
+        </div>
+
+        <!-- Labels -->
+        <div class="device-row mb-2 px-1">
+          <p class="text-xs font-mono text-slate-600">Perangkat</p>
+          <p class="text-xs font-mono text-slate-600 text-center">Daya (W)</p>
+          <p class="text-xs font-mono text-slate-600 text-center">Jml</p>
+          <p class="text-xs font-mono text-slate-600 text-center">Jam/hari</p>
+          <p></p>
+        </div>
+
+        <div id="deviceList" class="space-y-2"></div>
+
+        <button onclick="calculate()" class="btn-teal w-full mt-5">
+          🧮 Hitung Sekarang
+        </button>
+      </div>
+    </div>
+
+    <!-- Result Panel -->
+    <div class="xl:col-span-2 space-y-5">
+
+      <!-- Summary metrics -->
+      <div class="grid grid-cols-2 gap-3">
+        <div class="metric-card">
+          <p class="text-xs font-mono text-slate-500 mb-1">Total kWh/hari</p>
+          <p class="text-xl font-bold font-mono text-teal-400" id="res-kwh-hari">0.00</p>
+        </div>
+        <div class="metric-card amber">
+          <p class="text-xs font-mono text-slate-500 mb-1">Biaya/hari</p>
+          <p class="text-xl font-bold font-mono text-amber-400" id="res-biaya-hari">Rp 0</p>
+        </div>
+        <div class="metric-card">
+          <p class="text-xs font-mono text-slate-500 mb-1">kWh periode</p>
+          <p class="text-xl font-bold font-mono text-teal-400" id="res-kwh-per">0.00</p>
+        </div>
+        <div class="metric-card amber">
+          <p class="text-xs font-mono text-slate-500 mb-1">Biaya periode</p>
+          <p class="text-xl font-bold font-mono text-amber-400" id="res-biaya-per">Rp 0</p>
+        </div>
+      </div>
+
+      <!-- Step-by-step panel -->
+      <div class="card p-5">
+        <h4 class="font-semibold text-white text-sm mb-4 flex items-center gap-2">📋 Kalkulasi Step-by-Step</h4>
+        <div id="stepByStep" class="space-y-3">
+          <p class="text-xs text-slate-500 italic">Tekan "Hitung Sekarang" untuk melihat kalkulasi detail...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────── TAB 3: GRAFIK ─────────────────── -->
+<div id="tab-grafik" class="section-panel">
+  <div class="section-header">
+    <h2 class="text-lg font-bold text-white flex items-center gap-2">
+      <span class="tag-teal">03</span> Simulasi Grafik Fungsi Matematis
+    </h2>
+    <p class="text-slate-400 text-sm mt-1">Visualisasi interaktif fungsi linier biaya dan distribusi konsumsi per perangkat.</p>
+  </div>
+
+  <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
+    <!-- Config linear -->
+    <div class="card p-5">
+      <h4 class="font-semibold text-white text-sm mb-4">🎛️ Parameter Grafik Fungsi Linier</h4>
+      <div class="space-y-4">
+        <div>
+          <label class="text-xs font-mono text-slate-400 block mb-1.5">Tarif τ (Rp/kWh)</label>
+          <input id="g-tarif" type="number" class="input-field" value="1444.7"/>
+        </div>
+        <div>
+          <label class="text-xs font-mono text-slate-400 block mb-1.5">Rentang kWh maks (sumbu X)</label>
+          <input id="g-xmax" type="number" class="input-field" value="500"/>
+        </div>
+        <div>
+          <label class="text-xs font-mono text-slate-400 block mb-1.5">Titik konsumsi Anda (kWh)</label>
+          <input id="g-xuser" type="number" class="input-field" value="150"/>
+        </div>
+        <button onclick="drawLinearChart()" class="btn-teal w-full">Perbarui Grafik</button>
+      </div>
+      <div class="formula-box amber mt-4 text-center">
+        <p class="text-xs text-slate-500 mb-1">Fungsi aktif:</p>
+        <p id="g-formula-display" class="text-amber-300 font-bold text-sm">f(x) = 1444.7 · x</p>
+      </div>
+      <div class="mt-3 p-3 rounded-lg" style="background:rgba(45,212,191,0.05); border:1px solid rgba(45,212,191,0.1)">
+        <p class="text-xs font-mono text-slate-500">f(<span id="g-xuser-label">150</span>) = <span id="g-xuser-result" class="text-teal-400 font-bold">Rp 216.705</span></p>
+      </div>
+    </div>
+    <!-- Linear chart -->
+    <div class="card p-5 xl:col-span-2">
+      <div class="flex items-center justify-between mb-4">
+        <h4 class="font-semibold text-white text-sm">Grafik Fungsi Linier: f(x) = τ · x</h4>
+        <span class="tag-amber">Linear</span>
+      </div>
+      <canvas id="chartLinear" height="220"></canvas>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+    <!-- Donut / Kontribusi -->
+    <div class="card p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h4 class="font-semibold text-white text-sm">Distribusi Konsumsi per Perangkat</h4>
+        <span class="tag-teal">Donut</span>
+      </div>
+      <canvas id="chartDonut" height="240"></canvas>
+      <p class="text-xs text-slate-500 mt-3 text-center">Hitung di tab Kalkulator terlebih dahulu untuk melihat data aktual.</p>
+    </div>
+    <!-- Bar chart kontribusi % -->
+    <div class="card p-5">
+      <div class="flex items-center justify-between mb-4">
+        <h4 class="font-semibold text-white text-sm">Matriks Kontribusi kWh (Batang)</h4>
+        <span class="tag-teal">Bar</span>
+      </div>
+      <canvas id="chartBar" height="240"></canvas>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- FOOTER -->
+<footer class="border-t mt-12 py-6 px-4 sm:px-6" style="border-color:rgba(45,212,191,0.08)">
+  <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2">
+    <p class="font-mono text-xs text-slate-600">ElecMath.id · Matematika Terapan · 2024/2025</p>
+    <p class="font-mono text-xs text-slate-600">Model: Regresi · Fourier · Eksponensial · Fungsi Linier</p>
+  </div>
+</footer>
+
+<!-- ═══════════════════════════════════ JAVASCRIPT ═══════════════════════════════════ -->
+<script>
+// ─── GLOBAL STATE ───
+let devices = [];
+let calcResult = null;
+let linearChart = null, donutChart = null, barChart = null;
+
+const COLORS = ['#2dd4bf','#fbbf24','#60a5fa','#f87171','#a78bfa','#34d399','#fb923c','#e879f9'];
+const fmt = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+const fmtNum = (n, d=2) => parseFloat(n).toFixed(d);
+
+// ─── PYODIDE: dimuat otomatis di latar belakang, tidak ada UI yang berubah ───
+let _pyReady = false;
+let _py = null;
+
+(async function _initPyodide() {
+  try {
+    _py = await loadPyodide();
+    // Definisikan fungsi Python untuk kalkulasi energi & biaya listrik
+    await _py.runPythonAsync(`
+# ElecMath.id — Modul Python: Perhitungan Energi & Biaya Listrik
+# Dijalankan di latar belakang via Pyodide (tidak ada perubahan UI)
+
+import json, math
+
+def hitung_konsumsi(devices_json: str, tarif: float, periode: int) -> str:
+    """
+    Menerima list perangkat dalam format JSON, tarif Rp/kWh, dan periode hari.
+    Mengembalikan hasil kalkulasi lengkap sebagai JSON string.
+
+    Rumus Energi  : E = (P * qty * t) / 1000   [kWh/hari]
+    Fungsi Biaya  : f(x) = tarif * x            [Rp]
+    """
+    devices = json.loads(devices_json)
+    rows = []
+    total_kwh_hari = 0.0
+
+    for d in devices:
+        # E = (P × qty × t) / 1000
+        kwh_hari = (d['watt'] * d['qty'] * d['jam']) / 1000.0
+        total_kwh_hari += kwh_hari
+        rows.append({
+            'name':    d['name'],
+            'watt':    d['watt'],
+            'qty':     d['qty'],
+            'jam':     d['jam'],
+            'kwhHari': kwh_hari
+        })
+
+    # f(x) = tarif * x
+    biaya_hari    = tarif * total_kwh_hari
+    kwh_periode   = total_kwh_hari * periode
+    biaya_periode = tarif * kwh_periode
+
+    return json.dumps({
+        'rows':          rows,
+        'totalKwhHari':  total_kwh_hari,
+        'biayaHari':     biaya_hari,
+        'kwhPeriode':    kwh_periode,
+        'biayaPeriode':  biaya_periode
+    })
+
+# ── KONSEP 3: Kombinatorika ──────────────────────────────────────────
+def py_kombinasi(n, r):
+    if r > n: return json.dumps({'error': 'r tidak boleh > n'})
+    c = math.factorial(n) // (math.factorial(r) * math.factorial(n - r))
+    p = math.factorial(n) // math.factorial(n - r)
+    return json.dumps({'C': c, 'P': p, 'nFact': math.factorial(n)})
+
+# ── KONSEP 5: SPL Eliminasi Gauss ────────────────────────────────────
+def py_gauss(w1, w2, w3):
+    # x1 + x2 + x3 = w1
+    # 2x1 + x2     = w2
+    # x1      + 3x3 = w3
+    A = [[1,1,1],[2,1,0],[1,0,3]]
+    b = [w1, w2, w3]
+    n = 3
+    M = [A[i][:] + [b[i]] for i in range(n)]
+    for col in range(n):
+        if abs(M[col][col]) < 1e-10:
+            return json.dumps({'error': 'Singular atau tidak ada solusi unik'})
+        for row in range(col+1, n):
+            factor = M[row][col] / M[col][col]
+            M[row] = [M[row][j] - factor*M[col][j] for j in range(n+1)]
+    x = [0.0]*n
+    for i in range(n-1, -1, -1):
+        x[i] = (M[i][n] - sum(M[i][j]*x[j] for j in range(i+1,n))) / M[i][i]
+    return json.dumps({'x1': round(x[0],2), 'x2': round(x[1],2), 'x3': round(x[2],2)})
+
+# ── KONSEP 7: Determinan 3x3 ─────────────────────────────────────────
+def py_determinan():
+    A = [[1,1,1],[2,1,0],[1,0,3]]
+    a,b,c = A[0]; d,e,f = A[1]; g,h,ii = A[2]
+    m11 = e*ii - f*h
+    m12 = d*ii - f*g
+    m13 = d*h  - e*g
+    det = a*m11 - b*m12 + c*m13
+    return json.dumps({
+        'det': det, 'M11': m11, 'M12': m12, 'M13': m13,
+        'step': f"det = 1×({e}×{ii}-{f}×{h}) - 1×({d}×{ii}-{f}×{g}) + 1×({d}×{h}-{e}×{g}) = {det}"
+    })
+
+# ── KONSEP 8: Vektor ─────────────────────────────────────────────────
+def py_vektor(u_json, v_json):
+    u = json.loads(u_json)
+    v = json.loads(v_json)
+    dot = sum(a*b for a,b in zip(u,v))
+    mag_u = math.sqrt(sum(a**2 for a in u))
+    mag_v = math.sqrt(sum(b**2 for b in v))
+    cos_sim = round(dot / (mag_u * mag_v), 4) if mag_u*mag_v != 0 else 0
+    proj_scalar = round(dot / (mag_v**2), 4) if mag_v != 0 else 0
+    return json.dumps({
+        'dot': round(dot,4), 'mag_u': round(mag_u,4), 'mag_v': round(mag_v,4),
+        'cos_sim': cos_sim, 'proj_scalar': proj_scalar
+    })
+`);
+    _pyReady = true;
+  } catch(e) {
+    // Pyodide gagal dimuat → fallback ke JavaScript murni (tidak ada pesan error ke user)
+    _pyReady = false;
+  }
+})();
+
+// Helper: kalkulasi JS murni sebagai fallback jika Pyodide belum/gagal dimuat
+function _calcJS(devArr, tarif, periode) {
+  let rows = [], totalKwhHari = 0;
+  devArr.forEach(d => {
+    const kwhHari = (d.watt * d.qty * d.jam) / 1000;
+    totalKwhHari += kwhHari;
+    rows.push({ ...d, kwhHari });
+  });
+  return {
+    rows,
+    totalKwhHari,
+    biayaHari:    tarif * totalKwhHari,
+    kwhPeriode:   totalKwhHari * periode,
+    biayaPeriode: tarif * totalKwhHari * periode
+  };
+}
+
+// ─── NAV ───
+function switchTab(tab) {
+  document.querySelectorAll('.section-panel').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  document.querySelectorAll('#mainNav button, header nav button').forEach(btn => {
+    if(btn.getAttribute('onclick') && btn.getAttribute('onclick').includes("'" + tab + "'")) btn.classList.add('active');
+  });
+  if(tab === 'grafik') { setTimeout(() => { drawLinearChart(); drawDonutBar(); }, 80); }
+}
+
+// ─── DEVICES ───
+const DEFAULT_DEVICES = [
+  { name: 'Lampu LED', watt: 10,  qty: 5,  jam: 8  },
+  { name: 'AC 1 PK',   watt: 900, qty: 1,  jam: 8  },
+  { name: 'Kulkas',    watt: 150, qty: 1,  jam: 24 },
+  { name: 'TV 42"',    watt: 120, qty: 1,  jam: 5  },
+];
+
+function initDevices() {
+  devices = DEFAULT_DEVICES.map((d,i) => ({...d, id: i+1}));
+  renderDevices();
+}
+
+function renderDevices() {
+  const list = document.getElementById('deviceList');
+  list.innerHTML = '';
+  devices.forEach((d, i) => {
+    const row = document.createElement('div');
+    row.className = 'device-row';
+    row.innerHTML = `
+      <input type="text" value="${d.name}" onchange="devices[${i}].name=this.value" class="input-field text-sm" placeholder="Nama perangkat"/>
+      <input type="number" value="${d.watt}" onchange="devices[${i}].watt=+this.value" class="input-field text-sm text-center" min="1"/>
+      <input type="number" value="${d.qty}"  onchange="devices[${i}].qty=+this.value"  class="input-field text-sm text-center" min="1"/>
+      <input type="number" value="${d.jam}"  onchange="devices[${i}].jam=+this.value"  class="input-field text-sm text-center" min="0.1" step="0.5"/>
+      <button onclick="removeDevice(${i})" class="w-8 h-8 rounded-lg flex items-center justify-center text-red-400/70 hover:text-red-400 hover:bg-red-400/10 transition-colors text-lg leading-none" style="border:1px solid rgba(239,68,68,0.2)">×</button>`;
+    list.appendChild(row);
+  });
+}
+
+function addDevice() {
+  devices.push({ name: 'Perangkat Baru', watt: 100, qty: 1, jam: 4, id: Date.now() });
+  renderDevices();
+}
+function removeDevice(i) { devices.splice(i, 1); renderDevices(); }
+
+// ─── CALCULATE — dijalankan oleh Python (Pyodide) jika sudah siap, fallback JS ───
+async function calculate() {
+  const tarif   = parseFloat(document.getElementById('tarif').value)  || 1444.7;
+  const periode = parseInt(document.getElementById('periode').value)   || 30;
+
+  let result;
+  if (_pyReady && _py) {
+    // ── Python path: panggil fungsi Python hitung_konsumsi() ──
+    const devicesJson = JSON.stringify(devices.map(d => ({
+      name: d.name, watt: d.watt, qty: d.qty, jam: d.jam
+    })));
+    _py.globals.set('_devices_json', devicesJson);
+    _py.globals.set('_tarif',        tarif);
+    _py.globals.set('_periode',      periode);
+    const jsonStr = await _py.runPythonAsync(
+      'hitung_konsumsi(_devices_json, _tarif, _periode)'
+    );
+    result = JSON.parse(jsonStr);
+  } else {
+    // ── Fallback JavaScript path (Pyodide belum siap) ──
+    result = _calcJS(devices, tarif, periode);
+  }
+
+  const { rows, totalKwhHari, biayaHari, kwhPeriode, biayaPeriode } = result;
+  calcResult = { rows, totalKwhHari, biayaHari, kwhPeriode, biayaPeriode, tarif, periode };
+
+  // Update summary
+  document.getElementById('res-kwh-hari').textContent   = fmtNum(totalKwhHari) + ' kWh';
+  document.getElementById('res-biaya-hari').textContent  = fmt(biayaHari);
+  document.getElementById('res-kwh-per').textContent    = fmtNum(kwhPeriode) + ' kWh';
+  document.getElementById('res-biaya-per').textContent   = fmt(biayaPeriode);
+
+  // Hero update
+  document.getElementById('heroKwh').textContent   = fmtNum(totalKwhHari, 2) + ' kWh';
+  document.getElementById('heroBiaya').textContent  = fmt(biayaHari);
+
+  // Step by step
+  renderSteps(rows, totalKwhHari, biayaHari, kwhPeriode, biayaPeriode, tarif, periode);
+
+  // Update charts
+  drawDonutBar();
+}
+
+function renderSteps(rows, totalKwhHari, biayaHari, kwhPeriode, biayaPeriode, tarif, periode) {
+  const box = document.getElementById('stepByStep');
+  let html = '';
+
+  html += stepBlock(1, 'Rumus Energi per Perangkat', 'E = (P × n × t) / 1000', 'Aplikasi untuk setiap perangkat:', 'teal');
+  rows.forEach((r, i) => {
+    html += `<div class="ml-8 p-3 rounded-lg text-xs" style="background:rgba(45,212,191,0.04); border:1px solid rgba(45,212,191,0.08)">
+      <span class="tag-slate mr-2">${String(i+1).padStart(2,'0')}</span>
+      <span class="text-slate-300">${r.name}</span>
+      <span class="font-mono text-slate-500 ml-2">(${r.watt}W × ${r.qty} × ${r.jam}h) / 1000 =</span>
+      <span class="font-mono text-teal-400 font-bold ml-1">${fmtNum(r.kwhHari,4)} kWh/hari</span>
+    </div>`;
+  });
+
+  html += stepBlock(2, 'Total Konsumsi Harian (Σ)', `x = Σ Eᵢ = ${fmtNum(totalKwhHari,4)} kWh/hari`, '', 'teal');
+  html += stepBlock(3, 'Fungsi Biaya Harian f(x) = τ · x', `f(${fmtNum(totalKwhHari,4)}) = ${tarif} × ${fmtNum(totalKwhHari,4)} = ${fmt(biayaHari)}`, '', 'amber');
+  html += stepBlock(4, `Proyeksi ${periode} Hari`, `x_total = ${fmtNum(totalKwhHari,4)} × ${periode} = ${fmtNum(kwhPeriode,4)} kWh`, '', 'teal');
+  html += stepBlock(5, `Fungsi Biaya Periode f(x_total)`, `f(${fmtNum(kwhPeriode,2)}) = ${tarif} × ${fmtNum(kwhPeriode,2)} = ${fmt(biayaPeriode)}`, '✅ Ini adalah hasil akhir perhitungan', 'green');
+
+  box.innerHTML = html;
+}
+
+function stepBlock(num, title, formula, note, color) {
+  const colors = {teal:'rgba(45,212,191,', amber:'rgba(251,191,36,', green:'rgba(74,222,128,'};
+  const textCols = {teal:'#2dd4bf', amber:'#fbbf24', green:'#4ade80'};
+  const c = colors[color] || colors.teal;
+  const t = textCols[color] || textCols.teal;
+  return `
+  <div class="flex gap-3 items-start">
+    <div class="step-badge flex-shrink-0 mt-0.5" style="background:${c}0.15); color:${t}">${num}</div>
+    <div class="flex-1 p-3 rounded-lg" style="background:${c}0.04); border:1px solid ${c}0.12)">
+      <p class="text-xs font-semibold text-slate-300 mb-1">${title}</p>
+      <p class="font-mono text-xs" style="color:${t}">${formula}</p>
+      ${note ? `<p class="text-xs text-slate-500 mt-1">${note}</p>` : ''}
+    </div>
+  </div>`;
+}
+
+// ─── CHARTS: LINEAR ───
+function drawLinearChart() {
+  const tarif = parseFloat(document.getElementById('g-tarif').value) || 1444.7;
+  const xmax  = parseFloat(document.getElementById('g-xmax').value)  || 500;
+  const xuser = parseFloat(document.getElementById('g-xuser').value) || 150;
+
+  document.getElementById('g-formula-display').textContent = `f(x) = ${tarif.toLocaleString('id-ID',{minimumFractionDigits:1})} · x`;
+  document.getElementById('g-xuser-label').textContent = xuser;
+  document.getElementById('g-xuser-result').textContent = fmt(tarif * xuser);
+
+  const points = 10;
+  const labels = Array.from({length: points+1}, (_,i) => Math.round(i * xmax / points));
+  const data   = labels.map(x => tarif * x);
+  const userY  = tarif * xuser;
+
+  if(linearChart) linearChart.destroy();
+  linearChart = new Chart(document.getElementById('chartLinear'), {
+    data: {
+      labels,
+      datasets: [
+        {
+          type: 'line', label: 'f(x) = τ·x',
+          data, borderColor: '#fbbf24', borderWidth: 2.5,
+          pointRadius: 3, pointBackgroundColor: '#fbbf24',
+          tension: 0, fill: true,
+          backgroundColor: 'rgba(251,191,36,0.05)',
+        },
+        {
+          type: 'scatter', label: `Titik x = ${xuser} kWh`,
+          data: [{x: xuser, y: userY}],
+          pointRadius: 10, pointBackgroundColor: '#2dd4bf',
+          pointBorderColor: '#020817', pointBorderWidth: 3,
+        }
+      ]
+    },
+    options: chartOpts({
+      scales: {
+        x: { type: 'linear', title: { display: true, text: 'Konsumsi (kWh)', color: '#64748b', font: {size:11, family:'JetBrains Mono'} } },
+        y: { title: { display: true, text: 'Biaya (Rp)', color: '#64748b', font: {size:11, family:'JetBrains Mono'} },
+          ticks: { callback: v => 'Rp ' + (v/1000).toFixed(0) + 'k' } }
+      }
+    })
+  });
+}
+
+// ─── CHARTS: DONUT + BAR ───
+function drawDonutBar() {
+  const rows = calcResult ? calcResult.rows : DEFAULT_DEVICES.map(d => ({ ...d, kwhHari: (d.watt * d.qty * d.jam)/1000 }));
+  const labels = rows.map(r => r.name);
+  const data   = rows.map(r => parseFloat(fmtNum(r.kwhHari, 4)));
+
+  if(donutChart) donutChart.destroy();
+  donutChart = new Chart(document.getElementById('chartDonut'), {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: COLORS, borderColor: '#0a1628', borderWidth: 3, hoverOffset: 8 }]
+    },
+    options: {
+      responsive: true, cutout: '60%',
+      plugins: {
+        legend: { position: 'bottom', labels: { color: '#64748b', font: { family: 'JetBrains Mono', size: 10 }, padding: 12, boxWidth: 10 } },
+        tooltip: tooltipStyle(),
+      }
+    }
+  });
+
+  const total = data.reduce((a,b)=>a+b,0);
+  const pct = data.map(v => parseFloat((v/total*100).toFixed(1)));
+
+  if(barChart) barChart.destroy();
+  barChart = new Chart(document.getElementById('chartBar'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ label: 'kWh/hari', data, backgroundColor: COLORS.map(c=>c+'cc'), borderColor: COLORS, borderWidth: 1, borderRadius: 4 }]
+    },
+    options: chartOpts({
+      indexAxis: 'y',
+      scales: {
+        x: { title: { display: true, text: 'kWh/hari', color:'#64748b', font:{size:10, family:'JetBrains Mono'} } },
+        y: {}
+      },
+      plugins: { legend: { display: false }, tooltip: tooltipStyle(), datalabels: { display: false } }
+    })
+  });
+}
+
+// ─── CHART HELPERS ───
+function chartOpts(extra = {}) {
+  return {
+    responsive: true,
+    plugins: { legend: { labels:{ color:'#64748b', font:{family:'JetBrains Mono', size:10}, padding:12, boxWidth:10 } }, tooltip: tooltipStyle() },
+    scales: {
+      x: { ticks:{ color:'#64748b', font:{family:'JetBrains Mono', size:10} }, grid:{ color:'rgba(45,212,191,0.05)' }, border:{color:'transparent'}, ...((extra.scales||{}).x||{}) },
+      y: { ticks:{ color:'#64748b', font:{family:'JetBrains Mono', size:10} }, grid:{ color:'rgba(45,212,191,0.05)' }, border:{color:'transparent'}, ...((extra.scales||{}).y||{}) }
+    },
+    ...extra,
+    scales: {
+      x: { ticks:{ color:'#64748b', font:{family:'JetBrains Mono', size:10} }, grid:{ color:'rgba(45,212,191,0.05)' }, border:{color:'transparent'}, ...((extra.scales||{}).x||{}) },
+      y: { ticks:{ color:'#64748b', font:{family:'JetBrains Mono', size:10} }, grid:{ color:'rgba(45,212,191,0.05)' }, border:{color:'transparent'}, ...((extra.scales||{}).y||{}) }
+    }
+  };
+}
+
+function tooltipStyle() {
+  return {
+    backgroundColor:'#0f2040',
+    borderColor:'rgba(45,212,191,0.25)',
+    borderWidth:1,
+    titleColor:'#2dd4bf',
+    bodyColor:'#94a3b8',
+    titleFont:{ family:'JetBrains Mono', size:11 },
+    bodyFont:{ family:'JetBrains Mono', size:11 },
+    padding:10,
+    cornerRadius:6,
+  };
+}
+
+// ─── INIT ───
+document.addEventListener('DOMContentLoaded', () => {
+  initDevices();
+  calculate();
+  setTimeout(() => drawLinearChart(), 100);
+  setTimeout(() => drawDonutBar(), 150);
+});
+
+</script>
+</body>
+</html>
